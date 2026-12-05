@@ -16,7 +16,8 @@ desde agregados precalculados en MongoDB.
 - ✅ Persistencia MongoDB de casos, KPIs y agregados del tablero.
 - ✅ Tablero por año: KPIs históricos, tendencia, territorio, sexo, edad y calor.
 - ✅ Proyecciones por año y territorio con backtesting y bandas de incertidumbre.
-- ✅ 60 pruebas automatizadas.
+- ✅ Comparación entre años y entre departamentos (curvas superpuestas y barras).
+- ✅ 74 pruebas automatizadas.
 
 ## Estructura
 
@@ -227,6 +228,8 @@ uvicorn app.main:app --reload
 | `POST` | `/api/v1/auth/users` | Crear usuario (restringido a rol `admin`). |
 | `GET` | `/api/v1/kpis/gerenciales?anio=acumulado` | KPIs nacionales preagregados; acepta `acumulado` o `2020`–`2024`; requiere JWT. |
 | `GET` | `/api/v1/dashboard?anio=2021&departamento=05` | Tablero completo preagregado: KPIs, series, territorio, demografía y calor; requiere JWT. |
+| `GET` | `/api/v1/comparacion/anios?anios=2020,2023&departamento=05` | Compara dos o más años (2020–2024) alineando las series por mes (Ene–Dic); requiere JWT. |
+| `GET` | `/api/v1/comparacion/territorios?departamentos=05,76&anio=acumulado` | Compara departamentos sobre el mismo eje temporal, con opción `incluir_nacional`; requiere JWT. |
 | `GET` | `/api/v1/proyecciones?anio=2021&departamento=05&horizonte=365` | Proyección de casos nuevos y activos con escenarios, bandas y backtesting; horizonte 30/60/90/180/365; requiere JWT. |
 
 Ejemplo:
@@ -297,8 +300,9 @@ Rutas del frontend: `/` (landing), `/login`, `/register` y `/dashboard`
 
 El tablero consume `/api/v1/dashboard`. Los KPIs, la tendencia, la
 distribución territorial, el sexo, la edad y el mapa de calor usan datos
-reales de MongoDB. La pestaña de proyecciones consume
-`/api/v1/proyecciones` y la de informes sigue siendo demostrativa.
+reales de MongoDB. La pestaña de comparación consume `/api/v1/comparacion`
+(años o territorios), la de proyecciones consume `/api/v1/proyecciones` y la
+de informes sigue siendo demostrativa.
 
 ## Criterios de aceptación
 
@@ -331,6 +335,6 @@ definiciones históricas de fallecidos, recuperados y activos.
 ## Próximos pasos
 
 1. Programar ingestas automáticas y monitoreo.
-2. Agregar filtros municipales detallados y comparación entre municipios.
+2. Extender la comparación a nivel de municipios (hoy compara años y departamentos).
 3. Incorporar informes PDF y microdatos con sus propios endpoints y
    controles de acceso.

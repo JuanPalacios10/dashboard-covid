@@ -96,6 +96,35 @@ export const proyeccionApi = {
   },
 };
 
+export const comparacionApi = {
+  anios: async (token, { anios, departamento, signal } = {}) => {
+    const { data } = await api.get('/comparacion/anios', {
+      headers: { Authorization: `Bearer ${token}` },
+      params: {
+        anios: anios.join(','),
+        ...(departamento ? { departamento } : {}),
+      },
+      signal,
+    });
+    return data;
+  },
+  territorios: async (
+    token,
+    { anio = 'acumulado', departamentos, incluirNacional = true, signal } = {},
+  ) => {
+    const { data } = await api.get('/comparacion/territorios', {
+      headers: { Authorization: `Bearer ${token}` },
+      params: {
+        anio,
+        departamentos: departamentos.join(','),
+        incluir_nacional: incluirNacional,
+      },
+      signal,
+    });
+    return data;
+  },
+};
+
 export const informesApi = {
   exportPdf: async (token, payload = {}, signal) => {
     const response = await api.post('/informes/pdf', payload, {

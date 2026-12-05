@@ -7,6 +7,7 @@ import { dashboardApi, getApiErrorMessage } from '../utils/api.js';
 import { dLong } from '../utils/format.js';
 import { roleLabel } from '../utils/roles.js';
 import Informes from './Informes.jsx';
+import Comparacion from './Comparacion.jsx';
 import Proyecciones from './Proyecciones.jsx';
 import Resumen from './Resumen.jsx';
 
@@ -79,6 +80,7 @@ export default function Dashboard({ onExit, toast }) {
       : departamentos.find((item) => item.codigo === terr)?.nombre ?? 'Departamento';
   const tabs = [
     ['resumen', 'Resumen'],
+    ['comparacion', 'Comparación'],
     ['proyecciones', 'Proyecciones'],
     ['informes', 'Informes'],
   ];
@@ -180,6 +182,9 @@ export default function Dashboard({ onExit, toast }) {
             terr={terr}
             terrName={terrName}
           />
+        )}
+        {tab === 'comparacion' && (
+          <Comparacion token={token} departamentos={departamentos} />
         )}
         {tab === 'proyecciones' && (
           <Proyecciones
