@@ -2,9 +2,11 @@ import { useState } from 'react';
 import Card from '../components/ui/Card.jsx';
 import { useAuth } from '../context/auth.js';
 import { informesApi } from '../utils/api.js';
+import { fmt, pct } from '../utils/format.js';
 
-export default function Informes({ anio, departamento, terrName, sim }) {
-  const { token } = useAuth();
+export default function Informes({ anio, departamento, terrName, sim, kpis }) {
+  const { user, token } = useAuth();
+  const isEjecutivo = user?.role === 'ejecutivo';
   const [dest, setDest] = useState('Consejo de gobierno');
   const [incl, setIncl] = useState(true);
   const [downloading, setDownloading] = useState(false);
@@ -54,6 +56,7 @@ export default function Informes({ anio, departamento, terrName, sim }) {
           <select id="dest" value={dest} onChange={(e) => setDest(e.target.value)}>
             <option>Consejo de gobierno</option>
             <option>Comité de emergencia</option>
+            <option>Secretaría de Salud</option>
           </select>
         </div>
         <div className="field">
@@ -64,14 +67,70 @@ export default function Informes({ anio, departamento, terrName, sim }) {
           <input id="incl" type="checkbox" checked={incl} onChange={(e) => setIncl(e.target.checked)} />
           Incluir proyección
         </label>
-        <button className="btn" onClick={handleExportPdf} disabled={downloading}>
+        <button className="btn" onClick={handleExportPdf} disabled={downloading || !isEjecutivo}>
           {downloading ? 'Generando PDF…' : 'Exportar PDF'}
         </button>
         <p className="hint" style={{ marginTop: 10 }}>
-          El PDF oficial se genera con el estado actual del dashboard y la firma institucional del
-          backend.
+          {isEjecutivo
+            ? 'El PDF oficial se genera con el estado actual del dashboard y la firma institucional del backend.'
+            : 'La exportación oficial en PDF está habilitada exclusivamente para el rol Ejecutivo.'}
         </p>
       </Card>
+
+      <div className="paper" aria-label="Vista previa del informe ejecutivo">
+        <div className="mh">
+          <div className="logo">INS / MIN SALUD</div>
+          <div>
+            <h2>Informe Situacional COVID-19</h2>
+            <p className="hint" style={{ margin: 0 }}>
+              Dirigido a: <strong>{dest}</strong> · Territorio: <strong>{terrName}</strong> · Período:{' '}
+              <strong>{anio === 'acumulado' ? 'Acumulado' : anio}</strong>
+            </p>
+          </div>
+        </div>
+
+        <h3>Indicadores clave incluidos</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>Indicador</th>
+              <th>Valor al corte</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Casos confirmados</td>
+              <td className="num">{kpis ? fmt(kpis.casos_confirmados) : '—'}</td>
+            </tr>
+            <tr>
+              <td>Fallecidos</td>
+              <td className="num">{kpis ? fmt(kpis.fallecidos) : '—'}</td>
+            </tr>
+            <tr>
+              <td>Tasa de letalidad</td>
+              <td className="num">{kpis ? pct(kpis.tasa_letalidad * 100, 2) : '—'}</td>
+            </tr>
+            <tr>
+              <td>Recuperados</td>
+              <td className="num">{kpis ? fmt(kpis.recuperados) : '—'}</td>
+            </tr>
+            <tr>
+              <td>Casos activos</td>
+              <td className="num">{kpis ? fmt(kpis.activos) : '—'}</td>
+            </tr>
+          </tbody>
+        </table>
+
+        {incl && (
+          <>
+            <h3>Escenario de proyección adjunto</h3>
+            <p className="hint">
+              Horizonte a 90 días con factor de reproducción efectivo <strong>R = {sim.R}</strong> y
+              cobertura de medidas de <strong>{sim.m}%</strong>.
+            </p>
+          </>
+        )}
+      </div>
     </div>
   );
 }

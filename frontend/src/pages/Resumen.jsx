@@ -3,9 +3,10 @@ import Heatmap from '../components/charts/Heatmap.jsx';
 import SexDonut from '../components/charts/SexDonut.jsx';
 import TerritorialBars from '../components/charts/TerritorialBars.jsx';
 import TrendCard from '../components/charts/TrendCard.jsx';
+import AlertasEjecutivas from '../components/AlertasEjecutivas.jsx';
 import Card from '../components/ui/Card.jsx';
 
-export default function Resumen({ data, loading, error, terr, terrName }) {
+export default function Resumen({ data, loading, error, terr, terrName, token, anio, isEjecutivo }) {
   if (!data && loading) {
     return (
       <div className="main">
@@ -31,6 +32,7 @@ export default function Resumen({ data, loading, error, terr, terrName }) {
   return (
     <div className="main" aria-busy={loading}>
       {loading && <p className="note span2">Actualizando período…</p>}
+      {isEjecutivo && <AlertasEjecutivas token={token} anio={anio} terr={terr} terrName={terrName} />}
       <TrendCard
         series={data.series}
         periodo={data.periodo}

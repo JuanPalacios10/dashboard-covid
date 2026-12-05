@@ -143,3 +143,91 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* ---------- semáforo ejecutivo de riesgo ---------- */
+.risk-summary {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.risk-stat {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.risk-meta {
+  font-size: 12px;
+  color: var(--ink2);
+}
+
+.risk-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.risk-pill.is-alto {
+  background: rgba(179, 38, 30, 0.14);
+  color: var(--bad);
+}
+
+.risk-pill.is-moderado {
+  background: rgba(235, 104, 52, 0.16);
+  color: #b84b14;
+}
+
+.risk-pill.is-bajo {
+  background: rgba(0, 99, 0, 0.12);
+  color: var(--good);
+}
+
+.risk-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.risk-item {
+  border: 1px solid var(--line);
+  border-left-width: 4px;
+  border-radius: 6px;
+  padding: 10px 12px;
+  background: var(--surface);
+}
+
+.risk-item.is-alto {
+  border-left-color: var(--bad);
+}
+
+.risk-item.is-moderado {
+  border-left-color: var(--s-pes);
+}
+
+.risk-item.is-bajo {
+  border-left-color: var(--good);
+}
+
+.risk-item-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-size: 13px;
+}
+
+.risk-item-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}

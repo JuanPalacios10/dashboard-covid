@@ -60,6 +60,18 @@ export const kpiApi = {
     });
     return data;
   },
+  alertas: async (token, { anio = 'acumulado', departamento, top = 8, signal } = {}) => {
+    const { data } = await api.get('/kpis/alertas', {
+      headers: { Authorization: `Bearer ${token}` },
+      params: {
+        anio,
+        top,
+        ...(departamento ? { departamento } : {}),
+      },
+      signal,
+    });
+    return data;
+  },
 };
 
 export const dashboardApi = {

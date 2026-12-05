@@ -80,11 +80,12 @@ export default function Dashboard({ onExit, toast }) {
       ? 'Nacional'
       : departamentos.find((item) => item.codigo === terr)?.nombre ?? 'Departamento';
   const isAdmin = user?.role === 'admin';
+  const isEjecutivo = user?.role === 'ejecutivo';
   const tabs = [
     ['resumen', 'Resumen'],
     ['comparacion', 'Comparación'],
-    ['proyecciones', 'Proyecciones'],
-    ['informes', 'Informes'],
+    ...(!isEjecutivo ? [['proyecciones', 'Proyecciones']] : []),
+    ...(isEjecutivo ? [['informes', 'Informes']] : []),
     ...(isAdmin ? [['admin', 'Administración']] : []),
   ];
   return (
@@ -115,6 +116,9 @@ export default function Dashboard({ onExit, toast }) {
               {Icon.lock}Administración
             </button>
           )}
+          <button type="button" className="tab tab-logout" onClick={onExit}>
+            Cerrar sesión
+          </button>
         </nav>
         <span className="sp"></span>
         <span
@@ -135,9 +139,6 @@ export default function Dashboard({ onExit, toast }) {
         <span className="role">
           {user?.full_name ? `${user.full_name} · ` : ''}Rol: <strong>{roleLabel(user?.role)}</strong>
         </span>
-        <button className="link" onClick={onExit}>
-          Cerrar sesión
-        </button>
       </header>
       {tab !== 'admin' && (
         <div className="filters">
@@ -193,6 +194,9 @@ export default function Dashboard({ onExit, toast }) {
               error={loadState.error}
               terr={terr}
               terrName={terrName}
+              token={token}
+              anio={anio}
+              isEjecutivo={isEjecutivo}
             />
           )}
           {tab === 'comparacion' && (
@@ -214,6 +218,7 @@ export default function Dashboard({ onExit, toast }) {
               departamento={terr === 'all' ? null : terr}
               terrName={terrName}
               sim={sim}
+              kpis={data?.kpis}
               toast={toast}
             />
           )}
@@ -223,7 +228,9 @@ export default function Dashboard({ onExit, toast }) {
         <span>
           {isAdmin
             ? 'Panel con permisos de administración de usuarios.'
-            : 'Este rol no accede a microdatos individuales ni a administración e ingesta.'}
+            : isEjecutivo
+              ? 'Vista ejecutiva: indicadores, alertas de riesgo, comparación y exportación oficial en PDF.'
+              : 'Este rol no accede a microdatos individuales ni a administración e ingesta.'}
         </span>
       </footer>
     </div>
