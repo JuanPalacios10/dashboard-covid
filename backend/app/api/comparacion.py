@@ -51,6 +51,30 @@ class ComparacionDepartamento(BaseModel):
     nombre: str
 
 
+class ComparacionSexoItem(BaseModel):
+    nombre: str
+    total: int = Field(ge=0)
+    fallecidos: int = Field(ge=0)
+    porcentaje: float = Field(ge=0, le=100)
+    tasa_letalidad: float = Field(ge=0, le=1)
+
+
+class ComparacionEdadItem(BaseModel):
+    grupo: str
+    total: int = Field(ge=0)
+    fallecidos: int = Field(ge=0)
+    porcentaje: float = Field(ge=0, le=100)
+    tasa_letalidad: float = Field(ge=0, le=1)
+
+
+class ComparacionDemografia(BaseModel):
+    clave: str
+    nombre: str
+    total: int = Field(ge=0)
+    sexo: list[ComparacionSexoItem]
+    edad: list[ComparacionEdadItem]
+
+
 class ComparacionResponse(BaseModel):
     tipo: str
     granularidad: str
@@ -58,6 +82,7 @@ class ComparacionResponse(BaseModel):
     fechas_largas: list[str]
     series: list[ComparacionSerie]
     kpis: list[ComparacionKpi]
+    demografia: list[ComparacionDemografia] = []
     territorios: list[ComparacionTerritorio]
     departamento: ComparacionDepartamento | None = None
     periodo: str | None = None
@@ -72,6 +97,10 @@ def _to_response(payload: dict[str, Any]) -> ComparacionResponse:
             fechas_largas=payload["fechas_largas"],
             series=[ComparacionSerie(**item) for item in payload["series"]],
             kpis=[ComparacionKpi(**item) for item in payload["kpis"]],
+            demografia=[
+                ComparacionDemografia(**item)
+                for item in payload.get("demografia", [])
+            ],
             territorios=[
                 ComparacionTerritorio(**item)
                 for item in payload["territorios"]

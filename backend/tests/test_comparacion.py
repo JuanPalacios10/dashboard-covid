@@ -134,6 +134,48 @@ def _territorios_anio() -> dict[str, Any]:
     return doc
 
 
+def _demografia_anio(anio: str, total: int = 1000) -> dict[str, Any]:
+    return {
+        "_id": f"demografia:{anio}",
+        "periodo": "anual",
+        "anio": int(anio),
+        "fecha_corte": "2020-12-31",
+        "total": total,
+        "sexo": [
+            {
+                "nombre": "Femenino",
+                "total": 500,
+                "fallecidos": 10,
+                "porcentaje": 50.0,
+                "tasa_letalidad": 0.02,
+            },
+            {
+                "nombre": "Masculino",
+                "total": 500,
+                "fallecidos": 20,
+                "porcentaje": 50.0,
+                "tasa_letalidad": 0.04,
+            },
+        ],
+        "edad": [
+            {
+                "grupo": "60-69",
+                "total": 100,
+                "fallecidos": 10,
+                "porcentaje": 10.0,
+                "tasa_letalidad": 0.1,
+            },
+            {
+                "grupo": "80+",
+                "total": 50,
+                "fallecidos": 20,
+                "porcentaje": 5.0,
+                "tasa_letalidad": 0.4,
+            },
+        ],
+    }
+
+
 def _documentos_anios() -> dict[str, dict[str, Any]]:
     return {
         "series:nacional:2020": _nacional_anio(
@@ -142,6 +184,8 @@ def _documentos_anios() -> dict[str, dict[str, Any]]:
         "series:nacional:2023": _nacional_anio(
             "2023", ["2023-01-01", "2023-12-31"], [10, 20]
         ),
+        "demografia:2020": _demografia_anio("2020"),
+        "demografia:2023": _demografia_anio("2023", total=2000),
     }
 
 
@@ -200,6 +244,10 @@ def test_comparacion_anios_alinea_por_mes() -> None:
     assert body["series"][1]["valores"][11] == 20
     assert body["kpis"][0]["casos"] == 1000
     assert body["kpis"][1]["casos"] == 2000
+    assert [item["clave"] for item in body["demografia"]] == ["2020", "2023"]
+    assert body["demografia"][0]["edad"][0]["grupo"] == "60-69"
+    assert body["demografia"][0]["sexo"][0]["tasa_letalidad"] == 0.02
+    assert body["demografia"][1]["total"] == 2000
 
 
 def test_comparacion_territorios_superpone_series() -> None:

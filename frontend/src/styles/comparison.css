@@ -16,3 +16,51 @@
   font-size: 12.5px;
   color: var(--muted);
 }
+.multisel {
+  display: grid;
+  gap: 6px;
+}
+.multisel input[type='search'] {
+  width: 260px;
+  max-width: 100%;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+}
+.multisel-list {
+  display: grid;
+  gap: 2px;
+  max-height: 150px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 6px;
+  background: var(--surface);
+}
+.multisel-list label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 4px 6px;
+  border-radius: 5px;
+  font-size: 13px;
+  color: var(--ink2);
+  cursor: pointer;
+}
+.multisel-list label:hover {
+  background: var(--teal-wash);
+}
+.multisel-list label.sel {
+  color: var(--ink);
+  font-weight: 600;
+}
+.multisel-list input[type='checkbox'] {
+  accent-color: var(--teal-deep);
+}
+.tbl .pos {
+  color: var(--good);
+}
+.tbl .neg {
+  color: var(--bad);
+}

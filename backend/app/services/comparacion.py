@@ -205,6 +205,7 @@ class ComparacionService:
 
         series: list[dict[str, Any]] = []
         kpis: list[dict[str, Any]] = []
+        demografia: list[dict[str, Any]] = []
         for year in years:
             doc_id = (
                 f"series:departamento:{normalized_departamento}:{year}"
@@ -230,6 +231,17 @@ class ComparacionService:
                 }
             )
             kpis.append(_kpi_item(year, year, self.kpi_service.get(year)))
+            demo_document = self.repository.get(f"demografia:{year}")
+            if demo_document is not None:
+                demografia.append(
+                    {
+                        "clave": year,
+                        "nombre": year,
+                        "total": _int(demo_document.get("total", 0)),
+                        "sexo": demo_document.get("sexo", []),
+                        "edad": demo_document.get("edad", []),
+                    }
+                )
 
         return {
             "tipo": "anios",
@@ -238,6 +250,7 @@ class ComparacionService:
             "fechas_largas": list(MES_LARGO),
             "series": series,
             "kpis": kpis,
+            "demografia": demografia,
             "territorios": [],
             "departamento": (
                 {"codigo": normalized_departamento, "nombre": dept_name}
@@ -379,6 +392,7 @@ class ComparacionService:
             "fechas_largas": fechas_largas or [],
             "series": series,
             "kpis": kpis,
+            "demografia": [],
             "territorios": ranking,
             "departamento": None,
             "periodo": normalized_periodo,

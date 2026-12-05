@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import Card from '../components/ui/Card.jsx';
 import Seg from '../components/ui/Seg.jsx';
+import MultiSelect from '../components/ui/MultiSelect.jsx';
 import CompareBars from '../components/charts/CompareBars.jsx';
+import KpiTable from '../components/charts/KpiTable.jsx';
 import LinesChart from '../components/charts/LinesChart.jsx';
 import { comparacionApi, getApiErrorMessage } from '../utils/api.js';
 
@@ -20,20 +23,68 @@ const PALETTE = [
 ];
 const TOP_RANKING = 12;
 
+function cumulative(values) {
+  let total = 0;
+  return values.map((value) => (total += value));
+}
+
+function movingAverage(values, window = 7) {
+  return values.map((_, index) => {
+    if (index < window - 1) return null;
+    const slice = values.slice(index - window + 1, index + 1);
+    return Math.round(slice.reduce((sum, value) => sum + value, 0) / window);
+  });
+}
+
+function parseList(value, fallback) {
+  const list = (value ?? '').split(',').filter(Boolean);
+  return list.length ? list : fallback;
+}
+
+function parseAnios(value) {
+  const list = (value ?? '').split(',').filter((item) => ANIOS.includes(item));
+  return list.length ? list : ['2020', '2023'];
+}
+
 export default function Comparacion({ token, departamentos = [] }) {
-  const [modo, setModo] = useState('anios');
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const [modo, setModo] = useState(() =>
+    searchParams.get('modo') === 'territorios' ? 'territorios' : 'anios',
+  );
   // Comparación por años.
-  const [anios, setAnios] = useState(['2020', '2023']);
-  const [departamento, setDepartamento] = useState('');
+  const [anios, setAnios] = useState(() => parseAnios(searchParams.get('anios')));
+  const [departamento, setDepartamento] = useState(
+    () => searchParams.get('cmp_departamento') || '',
+  );
   // Comparación por territorios.
-  const [periodo, setPeriodo] = useState('acumulado');
-  const [depts, setDepts] = useState(['05', '76']);
-  const [incluirNacional, setIncluirNacional] = useState(true);
+  const [periodo, setPeriodo] = useState(() => searchParams.get('periodo') || 'acumulado');
+  const [depts, setDepts] = useState(() => parseList(searchParams.get('depts'), ['05', '76']));
+  const [incluirNacional, setIncluirNacional] = useState(
+    () => searchParams.get('incluir_nacional') !== 'false',
+  );
+
+  const [trendMetric, setTrendMetric] = useState('casos');
+  const [demoMetric, setDemoMetric] = useState('let');
 
   const [data, setData] = useState(null);
   const [state, setState] = useState({ loading: true, error: '' });
 
   const insuficiente = modo === 'anios' ? anios.length < 2 : depts.length < 1;
+
+  useEffect(() => {
+    const next = {};
+    if (modo === 'territorios') {
+      next.modo = 'territorios';
+      next.periodo = periodo;
+      next.depts = depts.join(',');
+      if (!incluirNacional) next.incluir_nacional = 'false';
+    } else {
+      next.anios = anios.join(',');
+      if (departamento) next.cmp_departamento = departamento;
+    }
+    setSearchParams(next, { replace: true });
+  }, [modo, anios, departamento, periodo, depts, incluirNacional, setSearchParams]);
 
   useEffect(() => {
     if (!token || insuficiente) return undefined;
@@ -71,6 +122,7 @@ export default function Comparacion({ token, departamentos = [] }) {
   const start = () => {
     setData(null);
     setState({ loading: true, error: '' });
+    setTrendMetric('casos');
   };
   const changeModo = (value) => {
     setModo(value);
@@ -93,11 +145,7 @@ export default function Comparacion({ token, departamentos = [] }) {
     setPeriodo(event.target.value);
     start();
   };
-  const changeDepts = (event) => {
-    const next = Array.from(event.target.selectedOptions).map(
-      (option) => option.value,
-    );
-    if (next.length === 0) return; // siempre queda al menos un departamento
+  const changeDepts = (next) => {
     setDepts(next);
     start();
   };
@@ -107,12 +155,17 @@ export default function Comparacion({ token, departamentos = [] }) {
   };
 
   const chartSeries = data
-    ? (data.series ?? []).map((item, index) => ({
-        name: item.nombre,
-        color: PALETTE[index % PALETTE.length],
-        values: item.valores,
-        width: 2.2,
-      }))
+    ? (data.series ?? []).map((item, index) => {
+        let values = item.valores;
+        if (trendMetric === 'acumulado') values = cumulative(item.valores);
+        else if (trendMetric === 'promedio7d') values = movingAverage(item.valores);
+        return {
+          name: item.nombre,
+          color: PALETTE[index % PALETTE.length],
+          values,
+          width: 2.2,
+        };
+      })
     : [];
   const legend = (
     <div className="legend">
@@ -130,6 +183,37 @@ export default function Comparacion({ token, departamentos = [] }) {
     ? `Casos nuevos por mes · ${data.departamento ? data.departamento.nombre : 'Nacional'}`
     : `Casos reportados · ${data?.periodo === 'acumulado' ? 'Acumulado' : data?.periodo ?? ''}`;
   const ranking = (data?.territorios ?? []).slice(0, TOP_RANKING);
+
+  const demografia = data?.demografia ?? [];
+  const demoSeries = demografia.map((item, index) => ({
+    name: item.nombre,
+    color: PALETTE[index % PALETTE.length],
+    values: (item.edad ?? []).map((grupo) =>
+      demoMetric === 'let'
+        ? grupo.tasa_letalidad * 100
+        : demoMetric === 'fallecidos'
+          ? grupo.fallecidos
+          : grupo.porcentaje,
+    ),
+    width: 2.2,
+  }));
+  const grupos = demografia[0]?.edad?.map((grupo) => grupo.grupo) ?? [];
+  const demoLegend = (
+    <div className="legend">
+      {demoSeries.map((item) => (
+        <span key={item.name}>
+          <i className="sw" style={{ background: item.color }}></i>
+          {item.name}
+        </span>
+      ))}
+    </div>
+  );
+
+  const trendOptions = [
+    ['casos', 'Casos'],
+    ['acumulado', 'Acumulado'],
+    ...(data?.granularidad === 'diaria' ? [['promedio7d', 'Promedio 7 días']] : []),
+  ];
 
   return (
     <div className="main" aria-busy={state.loading}>
@@ -207,22 +291,13 @@ export default function Comparacion({ token, departamentos = [] }) {
               </select>
             </div>
             <div className="fgroup">
-              <span className="flabel" id="cmp-depts">
-                Departamentos
-              </span>
-              <select
-                multiple
-                size={6}
-                aria-labelledby="cmp-depts"
+              <span className="flabel">Departamentos</span>
+              <MultiSelect
+                label="Departamentos"
+                options={departamentos}
                 value={depts}
                 onChange={changeDepts}
-              >
-                {departamentos.map((d) => (
-                  <option key={d.codigo} value={d.codigo}>
-                    {d.nombre}
-                  </option>
-                ))}
-              </select>
+              />
             </div>
             <label className="chk" htmlFor="cmp-nac">
               <input
@@ -261,7 +336,19 @@ export default function Comparacion({ token, departamentos = [] }) {
         </Card>
       ) : (
         <>
-          <Card className="span2" title="Tendencia comparada" sub={trendSub}>
+          <Card
+            className="span2"
+            title="Tendencia comparada"
+            sub={trendSub}
+            right={
+              <Seg
+                label="Métrica"
+                value={trendMetric}
+                onChange={setTrendMetric}
+                options={trendOptions}
+              />
+            }
+          >
             {legend}
             <LinesChart
               short={data.fechas ?? []}
@@ -278,7 +365,33 @@ export default function Comparacion({ token, departamentos = [] }) {
               sub="Casos confirmados, fallecidos y letalidad"
               items={data.kpis ?? []}
             />
-            {!esAnios && ranking.length > 0 ? (
+            {esAnios && demografia.length > 0 ? (
+              <Card
+                title="Letalidad por grupo etario"
+                sub="Comparación demográfica · Nacional"
+                right={
+                  <Seg
+                    label="Métrica"
+                    value={demoMetric}
+                    onChange={setDemoMetric}
+                    options={[
+                      ['let', 'Letalidad'],
+                      ['casos', '% casos'],
+                      ['fallecidos', 'Fallecidos'],
+                    ]}
+                  />
+                }
+              >
+                {demoLegend}
+                <LinesChart
+                  short={grupos}
+                  long={grupos}
+                  series={demoSeries}
+                  height={240}
+                  aria="Letalidad por grupo etario comparada entre años"
+                />
+              </Card>
+            ) : !esAnios && ranking.length > 0 ? (
               <CompareBars
                 title="Departamentos más afectados"
                 sub={`Top ${ranking.length} del período`}
@@ -286,6 +399,8 @@ export default function Comparacion({ token, departamentos = [] }) {
               />
             ) : null}
           </div>
+
+          <KpiTable items={data.kpis ?? []} />
         </>
       )}
     </div>
