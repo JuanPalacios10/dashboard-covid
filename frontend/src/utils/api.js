@@ -138,3 +138,25 @@ export const informesApi = {
     return response.data;
   },
 };
+
+export const usersApi = {
+  list: async (token, signal) => {
+    const { data } = await api.get('/auth/users', {
+      headers: { Authorization: `Bearer ${token}` },
+      signal,
+    });
+    return data;
+  },
+  create: async (token, payload) => {
+    const { data } = await api.post('/auth/users', payload, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    return data;
+  },
+  update: async (token, userId, payload) => {
+    const { data } = await api.patch(`/auth/users/${userId}`, payload, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    return data;
+  },
+};

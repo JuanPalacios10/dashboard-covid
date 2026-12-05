@@ -14,8 +14,10 @@ from ..services.auth import (
     AuthenticationError,
     AuthService,
     InvalidCredentialsError,
+    SelfActionNotAllowedError,
     UserAlreadyExistsError,
     UserInactiveError,
+    UserNotFoundError,
     UserRole,
     get_auth_service,
 )
@@ -64,6 +66,27 @@ class CreateUserRequest(BaseModel):
         ...,
         examples=[UserRole.ANALISTA],
         description="Rol asignado en el sistema: 'admin', 'analista' o 'ejecutivo'.",
+    )
+
+
+class UpdateUserRequest(BaseModel):
+    """Esquema de entrada para actualización parcial de usuarios (exclusivo para administradores)."""
+
+    full_name: str | None = Field(
+        default=None,
+        min_length=2,
+        examples=["María Gómez"],
+        description="Nuevo nombre completo del usuario.",
+    )
+    role: UserRole | None = Field(
+        default=None,
+        examples=[UserRole.ANALISTA],
+        description="Nuevo rol asignado en el sistema.",
+    )
+    is_active: bool | None = Field(
+        default=None,
+        examples=[True],
+        description="Estado de activación de la cuenta.",
     )
 
 
@@ -314,6 +337,64 @@ def create_user(
         ) from exc
 
     return _to_user_response(created_user)
+
+
+@router.get(
+    "/users",
+    response_model=list[UserResponse],
+    status_code=status.HTTP_200_OK,
+    summary="Listar usuarios registrados (Solo Admin)",
+    description=(
+        "Devuelve la lista de usuarios registrados en el sistema. "
+        "Restringido exclusivamente a usuarios autenticados con rol 'admin'."
+    ),
+)
+def list_users(
+    _admin_user: dict[str, Any] = Depends(require_roles([UserRole.ADMIN])),
+    auth_service: AuthService = Depends(get_auth_service),
+) -> list[UserResponse]:
+    """Lista los usuarios del sistema previa validación de rol administrador."""
+    users = auth_service.list_users()
+    return [_to_user_response(user_doc) for user_doc in users]
+
+
+@router.patch(
+    "/users/{user_id}",
+    response_model=UserResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Actualizar un usuario (Solo Admin)",
+    description=(
+        "Permite modificar el nombre, rol o estado activo de un usuario existente. "
+        "Restringido exclusivamente a usuarios autenticados con rol 'admin'."
+    ),
+)
+def update_user(
+    user_id: str,
+    payload: UpdateUserRequest,
+    admin_user: dict[str, Any] = Depends(require_roles([UserRole.ADMIN])),
+    auth_service: AuthService = Depends(get_auth_service),
+) -> UserResponse:
+    """Actualiza datos de rol, nombre o activación de un usuario existente."""
+    try:
+        updated_user = auth_service.update_user(
+            user_id,
+            actor_user_id=admin_user["user_id"],
+            full_name=payload.full_name,
+            role=payload.role,
+            is_active=payload.is_active,
+        )
+    except UserNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc),
+        ) from exc
+    except (SelfActionNotAllowedError, ValueError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+
+    return _to_user_response(updated_user)
 
 
 @router.get(

@@ -23,13 +23,13 @@ from app.api.auth import (
     register,
     require_roles,
 )
-from app.database import UserRepository
 from app.main import app
 from app.services.auth import (
     AuthenticationError,
     AuthService,
     InvalidCredentialsError,
     UserAlreadyExistsError,
+    UserRepository,
     UserRole,
 )
 from app.services.security import PasswordHasher
@@ -64,13 +64,38 @@ def _build_mongo_collection_double() -> MagicMock:
     def _update_one(
         filter_query: dict[str, Any], update_doc: dict[str, Any]
     ) -> MagicMock:
+        matched = 0
         for doc in store.values():
             if all(doc.get(k) == v for k, v in filter_query.items()):
+                matched += 1
                 if "$set" in update_doc:
                     doc.update(update_doc["$set"])
-        return MagicMock(modified_count=1)
+        return MagicMock(matched_count=matched, modified_count=matched)
+
+    def _find(
+        filter_query: dict[str, Any] | None = None,
+        projection: dict[str, int] | None = None,
+    ) -> MagicMock:
+        results: list[dict[str, Any]] = []
+        for doc in store.values():
+            if filter_query and not all(doc.get(k) == v for k, v in filter_query.items()):
+                continue
+            item = dict(doc)
+            if projection:
+                for key, include in projection.items():
+                    if include == 0:
+                        item.pop(key, None)
+            results.append(item)
+        cursor = MagicMock()
+        cursor.sort.side_effect = lambda field, direction=1: sorted(
+            results,
+            key=lambda d: str(d.get(field, "")),
+            reverse=(direction == -1),
+        )
+        return cursor
 
     collection.find_one.side_effect = _find_one
+    collection.find.side_effect = _find
     collection.insert_one.side_effect = _insert_one
     collection.update_one.side_effect = _update_one
     return collection
@@ -364,6 +389,87 @@ class TestAuthAndRBAC(unittest.TestCase):
         profile = get_me(current_user=current)
         self.assertEqual(profile.email, "ejecutivo@covid.com")
         self.assertEqual(profile.role, UserRole.EJECUTIVO)
+
+    def test_admin_lista_y_actualiza_usuarios_via_http(self) -> None:
+        """Verifica GET /auth/users y PATCH /auth/users/{user_id} con RBAC de admin."""
+        seed_default_users(self.auth_service)
+        app.dependency_overrides[get_auth_service] = lambda: self.auth_service
+        client = TestClient(app)
+
+        admin_login = client.post(
+            "/api/v1/auth/login",
+            json={"email": "admin@covid.com", "password": "AdminSeguro2026*"},
+        )
+        self.assertEqual(admin_login.status_code, 200)
+        admin_token = admin_login.json()["access_token"]
+        admin_id = admin_login.json()["user"]["user_id"]
+
+        analista_login = client.post(
+            "/api/v1/auth/login",
+            json={"email": "analista@covid.com", "password": "AnalistaSeguro2026*"},
+        )
+        self.assertEqual(analista_login.status_code, 200)
+        analista_token = analista_login.json()["access_token"]
+        analista_id = analista_login.json()["user"]["user_id"]
+
+        # Un analista no puede listar ni actualizar usuarios
+        resp_forbidden = client.get(
+            "/api/v1/auth/users",
+            headers={"Authorization": f"Bearer {analista_token}"},
+        )
+        self.assertEqual(resp_forbidden.status_code, 403)
+
+        resp_patch_forbidden = client.patch(
+            f"/api/v1/auth/users/{analista_id}",
+            headers={"Authorization": f"Bearer {analista_token}"},
+            json={"is_active": False},
+        )
+        self.assertEqual(resp_patch_forbidden.status_code, 403)
+
+        # Admin lista todos los usuarios
+        resp_list = client.get(
+            "/api/v1/auth/users",
+            headers={"Authorization": f"Bearer {admin_token}"},
+        )
+        self.assertEqual(resp_list.status_code, 200)
+        users_list = resp_list.json()
+        self.assertEqual(len(users_list), 3)
+        self.assertNotIn("hashed_password", users_list[0])
+
+        # Admin actualiza rol y estado de un analista
+        resp_update = client.patch(
+            f"/api/v1/auth/users/{analista_id}",
+            headers={"Authorization": f"Bearer {admin_token}"},
+            json={"role": "ejecutivo", "is_active": False, "full_name": "Analista Promovido"},
+        )
+        self.assertEqual(resp_update.status_code, 200)
+        updated = resp_update.json()
+        self.assertEqual(updated["role"], "ejecutivo")
+        self.assertFalse(updated["is_active"])
+        self.assertEqual(updated["full_name"], "Analista Promovido")
+
+        # Admin no puede desactivarse ni cambiar su propio rol
+        resp_self_deactivate = client.patch(
+            f"/api/v1/auth/users/{admin_id}",
+            headers={"Authorization": f"Bearer {admin_token}"},
+            json={"is_active": False},
+        )
+        self.assertEqual(resp_self_deactivate.status_code, 400)
+
+        resp_self_demote = client.patch(
+            f"/api/v1/auth/users/{admin_id}",
+            headers={"Authorization": f"Bearer {admin_token}"},
+            json={"role": "analista"},
+        )
+        self.assertEqual(resp_self_demote.status_code, 400)
+
+        # Usuario inexistente devuelve 404
+        resp_not_found = client.patch(
+            "/api/v1/auth/users/usr_inexistente",
+            headers={"Authorization": f"Bearer {admin_token}"},
+            json={"is_active": False},
+        )
+        self.assertEqual(resp_not_found.status_code, 404)
 
 
 if __name__ == "__main__":

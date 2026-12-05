@@ -10,6 +10,7 @@ import Informes from './Informes.jsx';
 import Comparacion from './Comparacion.jsx';
 import Proyecciones from './Proyecciones.jsx';
 import Resumen from './Resumen.jsx';
+import AdminUsuarios from './AdminUsuarios.jsx';
 
 const PERIODOS = [
   ['acumulado', 'Acumulado'],
@@ -78,11 +79,13 @@ export default function Dashboard({ onExit, toast }) {
     terr === 'all'
       ? 'Nacional'
       : departamentos.find((item) => item.codigo === terr)?.nombre ?? 'Departamento';
+  const isAdmin = user?.role === 'admin';
   const tabs = [
     ['resumen', 'Resumen'],
     ['comparacion', 'Comparación'],
     ['proyecciones', 'Proyecciones'],
     ['informes', 'Informes'],
+    ...(isAdmin ? [['admin', 'Administración']] : []),
   ];
   return (
     <div className="wrap">
@@ -107,9 +110,11 @@ export default function Dashboard({ onExit, toast }) {
           <button className="tab" disabled title="Sin permiso para este rol">
             {Icon.lock}Microdatos
           </button>
-          <button className="tab" disabled title="Sin permiso para este rol">
-            {Icon.lock}Administración
-          </button>
+          {!isAdmin && (
+            <button className="tab" disabled title="Sin permiso para este rol">
+              {Icon.lock}Administración
+            </button>
+          )}
         </nav>
         <span className="sp"></span>
         <span
@@ -134,80 +139,92 @@ export default function Dashboard({ onExit, toast }) {
           Cerrar sesión
         </button>
       </header>
-      <div className="filters">
-        <div className="fgroup">
-          <span className="flabel" id="f-per">
-            Período
-          </span>
-          <div className="chips" role="group" aria-labelledby="f-per">
-            {PERIODOS.map(([value, label]) => (
-              <button
-                key={value}
-                className="chip"
-                aria-pressed={anio === value}
-                onClick={() => changeAnio(value)}
-              >
-                {label}
-              </button>
-            ))}
+      {tab !== 'admin' && (
+        <div className="filters">
+          <div className="fgroup">
+            <span className="flabel" id="f-per">
+              Período
+            </span>
+            <div className="chips" role="group" aria-labelledby="f-per">
+              {PERIODOS.map(([value, label]) => (
+                <button
+                  key={value}
+                  className="chip"
+                  aria-pressed={anio === value}
+                  onClick={() => changeAnio(value)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="fgroup">
+            <label className="flabel" htmlFor="f-terr">
+              Territorio
+            </label>
+            <select id="f-terr" value={terr} onChange={changeTerr}>
+              <option value="all">Nacional (todos los departamentos)</option>
+              {departamentos.map((d) => (
+                <option key={d.codigo} value={d.codigo}>
+                  {d.nombre}
+                </option>
+              ))}
+            </select>
           </div>
         </div>
-        <div className="fgroup">
-          <label className="flabel" htmlFor="f-terr">
-            Territorio
-          </label>
-          <select id="f-terr" value={terr} onChange={changeTerr}>
-            <option value="all">Nacional (todos los departamentos)</option>
-            {departamentos.map((d) => (
-              <option key={d.codigo} value={d.codigo}>
-                {d.nombre}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
-      <div className="shell">
-        <Rail
-          kpis={data?.kpis}
-          periodo={data?.periodo ?? anio}
-          anio={data?.anio}
-          loading={loadState.loading}
-          error={loadState.error}
-        />
-        {tab === 'resumen' && (
-          <Resumen
-            data={data}
+      )}
+      {tab === 'admin' && isAdmin ? (
+        <main style={{ padding: '18px 0 24px' }}>
+          <AdminUsuarios currentUser={user} token={token} toast={toast} />
+        </main>
+      ) : (
+        <div className="shell">
+          <Rail
+            kpis={data?.kpis}
+            periodo={data?.periodo ?? anio}
+            anio={data?.anio}
             loading={loadState.loading}
             error={loadState.error}
-            terr={terr}
-            terrName={terrName}
           />
-        )}
-        {tab === 'comparacion' && (
-          <Comparacion token={token} departamentos={departamentos} />
-        )}
-        {tab === 'proyecciones' && (
-          <Proyecciones
-            token={token}
-            anio={anio}
-            terr={terr}
-            terrName={terrName}
-            sim={sim}
-            setSim={setSim}
-          />
-        )}
-        {tab === 'informes' && (
-          <Informes
-            anio={anio}
-            departamento={terr === 'all' ? null : terr}
-            terrName={terrName}
-            sim={sim}
-            toast={toast}
-          />
-        )}
-      </div>
+          {tab === 'resumen' && (
+            <Resumen
+              data={data}
+              loading={loadState.loading}
+              error={loadState.error}
+              terr={terr}
+              terrName={terrName}
+            />
+          )}
+          {tab === 'comparacion' && (
+            <Comparacion token={token} departamentos={departamentos} />
+          )}
+          {tab === 'proyecciones' && (
+            <Proyecciones
+              token={token}
+              anio={anio}
+              terr={terr}
+              terrName={terrName}
+              sim={sim}
+              setSim={setSim}
+            />
+          )}
+          {tab === 'informes' && (
+            <Informes
+              anio={anio}
+              departamento={terr === 'all' ? null : terr}
+              terrName={terrName}
+              sim={sim}
+              toast={toast}
+            />
+          )}
+        </div>
+      )}
       <footer className="foot">
-        <span>Este rol no accede a microdatos individuales ni a administración e ingesta.</span>
+        <span>
+          {isAdmin
+            ? 'Panel con permisos de administración de usuarios.'
+            : 'Este rol no accede a microdatos individuales ni a administración e ingesta.'}
+        </span>
       </footer>
     </div>
   );
