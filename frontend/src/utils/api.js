@@ -172,3 +172,34 @@ export const usersApi = {
     return data;
   },
 };
+
+export const ingestaApi = {
+  datasetEstado: async (token, signal) => {
+    const { data } = await api.get('/ingesta/dataset-estado', {
+      headers: { Authorization: `Bearer ${token}` },
+      signal,
+    });
+    return data;
+  },
+  estado: async (token, signal) => {
+    const { data } = await api.get('/ingesta/estado', {
+      headers: { Authorization: `Bearer ${token}` },
+      signal,
+    });
+    return data;
+  },
+  manifiestos: async (token, limite = 8, signal) => {
+    const { data } = await api.get('/ingesta/manifiestos', {
+      headers: { Authorization: `Bearer ${token}` },
+      params: { limite },
+      signal,
+    });
+    return data;
+  },
+  iniciar: async (token, payload = { overwrite: true }) => {
+    const { data } = await api.post('/ingesta', payload, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    return data;
+  },
+};

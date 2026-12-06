@@ -6,16 +6,19 @@ import json
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
 from ..config import get_settings
+from ..database import get_mongo_db
 from ..ingestion.pipeline import (
     IngestionAlreadyRunning,
     IngestionConfig,
     OutputAlreadyExists,
 )
+from ..services.auth import UserRole
 from ..services.jobs import IngestionJobManager
+from .auth import require_roles
 
 router = APIRouter()
 job_manager = IngestionJobManager()
@@ -149,3 +152,55 @@ def list_manifests(
             items.append(_manifest_summary(manifest))
 
     return {"total": len(items), "manifiestos": items}
+
+
+@router.get(
+    "/ingesta/dataset-estado",
+    summary="Estado del dataset y agregados en MongoDB (Solo Admin)",
+    description=(
+        "Devuelve la disponibilidad de archivos fuente/Parquet y los períodos "
+        "cargados en la colección de KPIs de MongoDB."
+    ),
+)
+def dataset_status(
+    _admin_user: dict[str, Any] = Depends(require_roles([UserRole.ADMIN])),
+) -> dict[str, Any]:
+    """Consulta el estado actual de los datos locales y en MongoDB."""
+    settings = get_settings()
+    periodos_disponibles: list[str] = []
+    fecha_corte: str | None = None
+    actualizado_en: str | None = None
+    mongo_error: str | None = None
+
+    if settings.mongo_enabled:
+        try:
+            db = get_mongo_db()
+            col = db[settings.mongo_kpis_collection]
+            docs = list(
+                col.find(
+                    {},
+                    {"_id": 1, "fecha_corte": 1, "actualizado_en": 1},
+                )
+            )
+            periodos_disponibles = sorted(str(doc["_id"]) for doc in docs if "_id" in doc)
+            acumulado = next(
+                (doc for doc in docs if str(doc.get("_id")) == "acumulado"),
+                None,
+            )
+            if acumulado:
+                fc = acumulado.get("fecha_corte")
+                act = acumulado.get("actualizado_en")
+                fecha_corte = fc.isoformat() if hasattr(fc, "isoformat") else (str(fc) if fc else None)
+                actualizado_en = act.isoformat() if hasattr(act, "isoformat") else (str(act) if act else None)
+        except Exception as exc:  # pragma: no cover - depende de Mongo externo
+            mongo_error = str(exc)
+
+    return {
+        "mongo_enabled": settings.mongo_enabled,
+        "dataset_csv_existe": settings.dataset_path.exists(),
+        "parquet_procesado_existe": (settings.processed_dir / "casos").exists(),
+        "periodos_disponibles": periodos_disponibles,
+        "fecha_corte": fecha_corte,
+        "actualizado_en": actualizado_en,
+        "mongo_error": mongo_error,
+    }

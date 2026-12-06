@@ -11,6 +11,7 @@ import Comparacion from './Comparacion.jsx';
 import Proyecciones from './Proyecciones.jsx';
 import Resumen from './Resumen.jsx';
 import AdminUsuarios from './AdminUsuarios.jsx';
+import AdminDatos from './AdminDatos.jsx';
 
 const PERIODOS = [
   ['acumulado', 'Acumulado'],
@@ -24,6 +25,7 @@ const PERIODOS = [
 export default function Dashboard({ onExit, toast }) {
   const { user, token } = useAuth();
   const [tab, setTab] = useState('resumen');
+  const [adminSubTab, setAdminSubTab] = useState('usuarios');
   const [anio, setAnio] = useState('acumulado');
   const [terr, setTerr] = useState('all');
   const [sim, setSim] = useState({ R: 1.3, m: 40 });
@@ -176,7 +178,29 @@ export default function Dashboard({ onExit, toast }) {
       )}
       {tab === 'admin' && isAdmin ? (
         <main style={{ padding: '18px 0 24px' }}>
-          <AdminUsuarios currentUser={user} token={token} toast={toast} />
+          <div className="admin-filter-chips" style={{ marginBottom: 16 }} role="group" aria-label="Secciones de administración">
+            <button
+              type="button"
+              className="chip"
+              aria-pressed={adminSubTab === 'usuarios'}
+              onClick={() => setAdminSubTab('usuarios')}
+            >
+              Gestión de usuarios
+            </button>
+            <button
+              type="button"
+              className="chip"
+              aria-pressed={adminSubTab === 'datos'}
+              onClick={() => setAdminSubTab('datos')}
+            >
+              Datos e Ingesta
+            </button>
+          </div>
+          {adminSubTab === 'usuarios' ? (
+            <AdminUsuarios currentUser={user} token={token} toast={toast} />
+          ) : (
+            <AdminDatos token={token} toast={toast} />
+          )}
         </main>
       ) : (
         <div className="shell">
