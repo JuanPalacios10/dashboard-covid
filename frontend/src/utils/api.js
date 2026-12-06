@@ -106,6 +106,32 @@ export const proyeccionApi = {
     });
     return data;
   },
+  ml: async (
+    token,
+    {
+      anio = 'acumulado',
+      departamento,
+      horizonte = 30,
+      nEstimators = 150,
+      maxDepth = 12,
+      ventanaLags = 14,
+      signal,
+    } = {},
+  ) => {
+    const { data } = await api.get('/proyecciones/ml', {
+      headers: { Authorization: `Bearer ${token}` },
+      params: {
+        anio,
+        horizonte,
+        n_estimators: nEstimators,
+        max_depth: maxDepth,
+        ventana_lags: ventanaLags,
+        ...(departamento ? { departamento } : {}),
+      },
+      signal,
+    });
+    return data;
+  },
 };
 
 export const comparacionApi = {
