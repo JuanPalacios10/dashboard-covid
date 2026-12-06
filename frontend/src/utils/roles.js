@@ -1,6 +1,6 @@
 export const ROLES = [
   { value: 'analista', label: 'Analista' },
-  { value: 'ejecutivo', label: 'Ejecutivo / decisor' },
+  { value: 'ejecutivo', label: 'Ejecutivo' },
   { value: 'admin', label: 'Administrador' },
 ];
 

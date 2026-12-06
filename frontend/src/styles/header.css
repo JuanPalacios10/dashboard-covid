@@ -104,3 +104,8 @@
   text-decoration: underline;
   padding: 4px;
 }
+
+.tab-logout,
+.tab-logout:hover {
+  color: var(--bad);
+}

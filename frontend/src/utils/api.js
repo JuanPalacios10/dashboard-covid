@@ -60,6 +60,18 @@ export const kpiApi = {
     });
     return data;
   },
+  alertas: async (token, { anio = 'acumulado', departamento, top = 8, signal } = {}) => {
+    const { data } = await api.get('/kpis/alertas', {
+      headers: { Authorization: `Bearer ${token}` },
+      params: {
+        anio,
+        top,
+        ...(departamento ? { departamento } : {}),
+      },
+      signal,
+    });
+    return data;
+  },
 };
 
 export const dashboardApi = {
@@ -136,5 +148,58 @@ export const informesApi = {
       signal,
     });
     return response.data;
+  },
+};
+
+export const usersApi = {
+  list: async (token, signal) => {
+    const { data } = await api.get('/auth/users', {
+      headers: { Authorization: `Bearer ${token}` },
+      signal,
+    });
+    return data;
+  },
+  create: async (token, payload) => {
+    const { data } = await api.post('/auth/users', payload, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    return data;
+  },
+  update: async (token, userId, payload) => {
+    const { data } = await api.patch(`/auth/users/${userId}`, payload, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    return data;
+  },
+};
+
+export const ingestaApi = {
+  datasetEstado: async (token, signal) => {
+    const { data } = await api.get('/ingesta/dataset-estado', {
+      headers: { Authorization: `Bearer ${token}` },
+      signal,
+    });
+    return data;
+  },
+  estado: async (token, signal) => {
+    const { data } = await api.get('/ingesta/estado', {
+      headers: { Authorization: `Bearer ${token}` },
+      signal,
+    });
+    return data;
+  },
+  manifiestos: async (token, limite = 8, signal) => {
+    const { data } = await api.get('/ingesta/manifiestos', {
+      headers: { Authorization: `Bearer ${token}` },
+      params: { limite },
+      signal,
+    });
+    return data;
+  },
+  iniciar: async (token, payload = { overwrite: true }) => {
+    const { data } = await api.post('/ingesta', payload, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    return data;
   },
 };

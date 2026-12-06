@@ -66,3 +66,30 @@ def test_ingesta_en_segundo_plano(
         assert state["manifiesto"] is not None
     finally:
         get_settings.cache_clear()
+
+
+def test_dataset_estado_requiere_rol_admin() -> None:
+    from app.api.auth import get_current_user
+
+    app.dependency_overrides[get_current_user] = lambda: {
+        "user_id": "usr_analista",
+        "email": "analista@covid.com",
+        "role": "analista",
+        "is_active": True,
+    }
+    resp_forbidden = client.get("/api/v1/ingesta/dataset-estado")
+    assert resp_forbidden.status_code == 403
+
+    app.dependency_overrides[get_current_user] = lambda: {
+        "user_id": "usr_admin",
+        "email": "admin@covid.com",
+        "role": "admin",
+        "is_active": True,
+    }
+    resp_ok = client.get("/api/v1/ingesta/dataset-estado")
+    assert resp_ok.status_code == 200
+    body = resp_ok.json()
+    assert "mongo_enabled" in body
+    assert "dataset_csv_existe" in body
+    assert "parquet_procesado_existe" in body
+    assert "periodos_disponibles" in body

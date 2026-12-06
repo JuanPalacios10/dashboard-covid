@@ -10,6 +10,8 @@ import Informes from './Informes.jsx';
 import Comparacion from './Comparacion.jsx';
 import Proyecciones from './Proyecciones.jsx';
 import Resumen from './Resumen.jsx';
+import AdminUsuarios from './AdminUsuarios.jsx';
+import AdminDatos from './AdminDatos.jsx';
 
 const PERIODOS = [
   ['acumulado', 'Acumulado'],
@@ -23,6 +25,7 @@ const PERIODOS = [
 export default function Dashboard({ onExit, toast }) {
   const { user, token } = useAuth();
   const [tab, setTab] = useState('resumen');
+  const [adminSubTab, setAdminSubTab] = useState('usuarios');
   const [anio, setAnio] = useState('acumulado');
   const [terr, setTerr] = useState('all');
   const [sim, setSim] = useState({ R: 1.3, m: 40 });
@@ -78,11 +81,14 @@ export default function Dashboard({ onExit, toast }) {
     terr === 'all'
       ? 'Nacional'
       : departamentos.find((item) => item.codigo === terr)?.nombre ?? 'Departamento';
+  const isAdmin = user?.role === 'admin';
+  const isEjecutivo = user?.role === 'ejecutivo';
   const tabs = [
     ['resumen', 'Resumen'],
     ['comparacion', 'Comparación'],
-    ['proyecciones', 'Proyecciones'],
-    ['informes', 'Informes'],
+    ...(!isEjecutivo ? [['proyecciones', 'Proyecciones']] : []),
+    ...(isEjecutivo ? [['informes', 'Informes']] : []),
+    ...(isAdmin ? [['admin', 'Administración']] : []),
   ];
   return (
     <div className="wrap">
@@ -107,8 +113,13 @@ export default function Dashboard({ onExit, toast }) {
           <button className="tab" disabled title="Sin permiso para este rol">
             {Icon.lock}Microdatos
           </button>
-          <button className="tab" disabled title="Sin permiso para este rol">
-            {Icon.lock}Administración
+          {!isAdmin && (
+            <button className="tab" disabled title="Sin permiso para este rol">
+              {Icon.lock}Administración
+            </button>
+          )}
+          <button type="button" className="tab tab-logout" onClick={onExit}>
+            Cerrar sesión
           </button>
         </nav>
         <span className="sp"></span>
@@ -130,84 +141,121 @@ export default function Dashboard({ onExit, toast }) {
         <span className="role">
           {user?.full_name ? `${user.full_name} · ` : ''}Rol: <strong>{roleLabel(user?.role)}</strong>
         </span>
-        <button className="link" onClick={onExit}>
-          Cerrar sesión
-        </button>
       </header>
-      <div className="filters">
-        <div className="fgroup">
-          <span className="flabel" id="f-per">
-            Período
-          </span>
-          <div className="chips" role="group" aria-labelledby="f-per">
-            {PERIODOS.map(([value, label]) => (
-              <button
-                key={value}
-                className="chip"
-                aria-pressed={anio === value}
-                onClick={() => changeAnio(value)}
-              >
-                {label}
-              </button>
-            ))}
+      {tab !== 'admin' && (
+        <div className="filters">
+          <div className="fgroup">
+            <span className="flabel" id="f-per">
+              Período
+            </span>
+            <div className="chips" role="group" aria-labelledby="f-per">
+              {PERIODOS.map(([value, label]) => (
+                <button
+                  key={value}
+                  className="chip"
+                  aria-pressed={anio === value}
+                  onClick={() => changeAnio(value)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="fgroup">
+            <label className="flabel" htmlFor="f-terr">
+              Territorio
+            </label>
+            <select id="f-terr" value={terr} onChange={changeTerr}>
+              <option value="all">Nacional (todos los departamentos)</option>
+              {departamentos.map((d) => (
+                <option key={d.codigo} value={d.codigo}>
+                  {d.nombre}
+                </option>
+              ))}
+            </select>
           </div>
         </div>
-        <div className="fgroup">
-          <label className="flabel" htmlFor="f-terr">
-            Territorio
-          </label>
-          <select id="f-terr" value={terr} onChange={changeTerr}>
-            <option value="all">Nacional (todos los departamentos)</option>
-            {departamentos.map((d) => (
-              <option key={d.codigo} value={d.codigo}>
-                {d.nombre}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
-      <div className="shell">
-        <Rail
-          kpis={data?.kpis}
-          periodo={data?.periodo ?? anio}
-          anio={data?.anio}
-          loading={loadState.loading}
-          error={loadState.error}
-        />
-        {tab === 'resumen' && (
-          <Resumen
-            data={data}
+      )}
+      {tab === 'admin' && isAdmin ? (
+        <main style={{ padding: '18px 0 24px' }}>
+          <div className="admin-filter-chips" style={{ marginBottom: 16 }} role="group" aria-label="Secciones de administración">
+            <button
+              type="button"
+              className="chip"
+              aria-pressed={adminSubTab === 'usuarios'}
+              onClick={() => setAdminSubTab('usuarios')}
+            >
+              Gestión de usuarios
+            </button>
+            <button
+              type="button"
+              className="chip"
+              aria-pressed={adminSubTab === 'datos'}
+              onClick={() => setAdminSubTab('datos')}
+            >
+              Datos e Ingesta
+            </button>
+          </div>
+          {adminSubTab === 'usuarios' ? (
+            <AdminUsuarios currentUser={user} token={token} toast={toast} />
+          ) : (
+            <AdminDatos token={token} toast={toast} />
+          )}
+        </main>
+      ) : (
+        <div className="shell">
+          <Rail
+            kpis={data?.kpis}
+            periodo={data?.periodo ?? anio}
+            anio={data?.anio}
             loading={loadState.loading}
             error={loadState.error}
-            terr={terr}
-            terrName={terrName}
           />
-        )}
-        {tab === 'comparacion' && (
-          <Comparacion token={token} departamentos={departamentos} />
-        )}
-        {tab === 'proyecciones' && (
-          <Proyecciones
-            token={token}
-            anio={anio}
-            terr={terr}
-            terrName={terrName}
-            sim={sim}
-            setSim={setSim}
-          />
-        )}
-        {tab === 'informes' && (
-          <Informes
-            anio={anio}
-            departamento={terr === 'all' ? null : terr}
-            terrName={terrName}
-            sim={sim}
-            toast={toast}
-          />
-        )}
-      </div>
+          {tab === 'resumen' && (
+            <Resumen
+              data={data}
+              loading={loadState.loading}
+              error={loadState.error}
+              terr={terr}
+              terrName={terrName}
+              token={token}
+              anio={anio}
+              isEjecutivo={isEjecutivo}
+            />
+          )}
+          {tab === 'comparacion' && (
+            <Comparacion token={token} departamentos={departamentos} />
+          )}
+          {tab === 'proyecciones' && (
+            <Proyecciones
+              token={token}
+              anio={anio}
+              terr={terr}
+              terrName={terrName}
+              sim={sim}
+              setSim={setSim}
+            />
+          )}
+          {tab === 'informes' && (
+            <Informes
+              anio={anio}
+              departamento={terr === 'all' ? null : terr}
+              terrName={terrName}
+              sim={sim}
+              kpis={data?.kpis}
+              toast={toast}
+            />
+          )}
+        </div>
+      )}
       <footer className="foot">
-        <span>Este rol no accede a microdatos individuales ni a administración e ingesta.</span>
+        <span>
+          {isAdmin
+            ? 'Panel con permisos de administración de usuarios.'
+            : isEjecutivo
+              ? 'Vista ejecutiva: indicadores, alertas de riesgo, comparación y exportación oficial en PDF.'
+              : 'Este rol no accede a microdatos individuales ni a administración e ingesta.'}
+        </span>
       </footer>
     </div>
   );

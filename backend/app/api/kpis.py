@@ -9,7 +9,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from pydantic import BaseModel, Field
 
 from ..database import DatabaseError
+from ..services.alertas import AlertasService, get_alertas_service
 from ..services.auth import UserRole
+from ..services.dashboard import DashboardNotFoundError
 from ..services.kpis import (
     KpiNotFoundError,
     KpiService,
@@ -164,3 +166,88 @@ def get_gerencial_kpis(
 
     response.headers["Cache-Control"] = "no-store"
     return _to_response(document)
+
+
+class AlertaNacional(BaseModel):
+    """Semáforo epidemiológico nacional."""
+
+    nivel: str
+    tasa_letalidad: float
+    proporcion_activos: float
+    tasa_recuperacion: float
+
+
+class AlertaDepartamento(BaseModel):
+    """Semáforo epidemiológico por departamento."""
+
+    codigo: str
+    nombre: str
+    total_casos: int
+    fallecidos: int
+    tasa_letalidad: float
+    participacion: float
+    nivel: str
+
+
+class AlertasResponse(BaseModel):
+    """Respuesta de alertas y semáforos de riesgo para el rol ejecutivo."""
+
+    periodo: str
+    anio: int | None
+    fecha_corte: date
+    nacional: AlertaNacional
+    umbrales: dict[str, float]
+    resumen_niveles: dict[str, int]
+    departamentos: list[AlertaDepartamento]
+
+
+@router.get(
+    "/alertas",
+    response_model=AlertasResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Semáforos de riesgo epidemiológico (Ejecutivo / Admin)",
+    description=(
+        "Evalúa el nivel de riesgo nacional y territorial con umbrales de "
+        "referencia del Ministerio de Salud / INS."
+    ),
+)
+def get_alertas_ejecutivas(
+    response: Response,
+    _current_user: Annotated[
+        dict[str, Any],
+        Depends(require_roles([UserRole.EJECUTIVO, UserRole.ADMIN])),
+    ],
+    service: Annotated[AlertasService, Depends(get_alertas_service)],
+    anio: Annotated[
+        str | None,
+        Query(
+            description="Período: 'acumulado' (por defecto) o un año entre 2020 y 2024."
+        ),
+    ] = None,
+    departamento: Annotated[
+        str | None,
+        Query(
+            description="Código DIVIPOLA de departamento opcional para enfocar la alerta."
+        ),
+    ] = None,
+    top: Annotated[
+        int,
+        Query(ge=1, le=35, description="Cantidad máxima de departamentos prioritarios."),
+    ] = 8,
+) -> AlertasResponse:
+    """Retorna semáforos de riesgo epidemiológico para toma de decisiones."""
+    try:
+        result = service.evaluar(periodo=anio, departamento=departamento, top=top)
+    except PeriodoInvalidoError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+    except (KpiNotFoundError, DashboardNotFoundError, DatabaseError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=str(exc),
+        ) from exc
+
+    response.headers["Cache-Control"] = "no-store"
+    return AlertasResponse(**result)
