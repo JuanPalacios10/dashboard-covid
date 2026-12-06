@@ -1,11 +1,19 @@
 import { useEffect, useMemo, useState } from 'react';
+import ProyeccionesML from '../components/ProyeccionesML.jsx';
 import LinesChart from '../components/charts/LinesChart.jsx';
 import Card from '../components/ui/Card.jsx';
+import Seg from '../components/ui/Seg.jsx';
 import { getApiErrorMessage, proyeccionApi } from '../utils/api.js';
 import { compact, dLong, dShort, dec, fmt, pct } from '../utils/format.js';
 
 const HORIZONTES = [30, 60, 90, 180, 365];
 const PREVIEW_DAYS = 14;
+const DEFAULT_ML_PARAMS = {
+  horizonte: 30,
+  nEstimators: 150,
+  maxDepth: 12,
+  ventanaLags: 14,
+};
 const COLORS = {
   optimista: 'var(--s-opt)',
   moderado: 'var(--s-mod)',
@@ -16,13 +24,30 @@ const COLORS = {
 const parseDate = (value) => new Date(`${value}T00:00:00`);
 const clampR = (value) => Math.min(3, Math.max(0.3, Number(value) || 0.3));
 
+function sumSlice(values, count) {
+  return Math.round(values.slice(0, count).reduce((acc, v) => acc + (Number(v) || 0), 0));
+}
+
 export default function Proyecciones({ token, anio, terr, terrName, sim, setSim }) {
-  const [data, setData] = useState(null);
+  const [modo, setModo] = useState('ml');
   const [horizonte, setHorizonte] = useState(365);
-  const [state, setState] = useState({ loading: true, error: '' });
+  const [mlParams, setMlParams] = useState(DEFAULT_ML_PARAMS);
+
+  const [data, setData] = useState(null);
+  const [state, setState] = useState({ loading: false, error: '' });
+
+  const [mlData, setMlData] = useState(null);
+  const [mlState, setMlState] = useState({ loading: true, error: '' });
+
+  const effectiveSirHorizon =
+    modo === 'comparativa'
+      ? mlParams.horizonte === 14
+        ? 30
+        : mlParams.horizonte
+      : horizonte;
 
   useEffect(() => {
-    if (!token) return undefined;
+    if (!token || (modo !== 'simulador' && modo !== 'comparativa')) return undefined;
 
     const controller = new AbortController();
     const timer = setTimeout(() => {
@@ -31,7 +56,7 @@ export default function Proyecciones({ token, anio, terr, terrName, sim, setSim 
         .obtener(token, {
           anio,
           departamento: terr === 'all' ? undefined : terr,
-          horizonte,
+          horizonte: effectiveSirHorizon,
           r: sim.R,
           medidas: sim.m,
           signal: controller.signal,
@@ -52,7 +77,50 @@ export default function Proyecciones({ token, anio, terr, terrName, sim, setSim 
       clearTimeout(timer);
       controller.abort();
     };
-  }, [token, anio, terr, horizonte, sim.R, sim.m]);
+  }, [token, anio, terr, effectiveSirHorizon, sim.R, sim.m, modo]);
+
+  useEffect(() => {
+    if (!token || (modo !== 'ml' && modo !== 'comparativa')) return undefined;
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      setMlState((current) => ({ ...current, loading: true, error: '' }));
+      proyeccionApi
+        .ml(token, {
+          anio,
+          departamento: terr === 'all' ? undefined : terr,
+          horizonte: mlParams.horizonte,
+          nEstimators: mlParams.nEstimators,
+          maxDepth: mlParams.maxDepth,
+          ventanaLags: mlParams.ventanaLags,
+          signal: controller.signal,
+        })
+        .then((payload) => {
+          if (controller.signal.aborted) return;
+          setMlData(payload);
+          setMlState({ loading: false, error: '' });
+        })
+        .catch((error) => {
+          if (controller.signal.aborted) return;
+          setMlData(null);
+          setMlState({ loading: false, error: getApiErrorMessage(error) });
+        });
+    }, 180);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [
+    token,
+    anio,
+    terr,
+    mlParams.horizonte,
+    mlParams.nEstimators,
+    mlParams.maxDepth,
+    mlParams.ventanaLags,
+    modo,
+  ]);
 
   const posteriorByDate = useMemo(() => {
     const map = new Map();
@@ -65,9 +133,247 @@ export default function Proyecciones({ token, anio, terr, terrName, sim, setSim 
     return map;
   }, [data]);
 
+  const headerCard = (
+    <Card
+      className="span2"
+      title="Proyecciones del analista"
+      sub={`Modelado predictivo ML (Random Forest) y simulación epidemiológica · ${terrName} · ${
+        anio === 'acumulado' ? 'Acumulado' : anio
+      }`}
+      right={
+        <Seg
+          label="Enfoque de proyección"
+          value={modo}
+          onChange={setModo}
+          options={[
+            ['ml', 'Predicción ML (Random Forest)'],
+            ['simulador', 'Simulador de escenarios (R)'],
+            ['comparativa', 'Comparativa ML vs SIR'],
+          ]}
+        />
+      }
+    />
+  );
+
+  if (modo === 'ml') {
+    return (
+      <div className="main" aria-busy={mlState.loading}>
+        {headerCard}
+        {mlState.loading && mlData && (
+          <p className="note span2">Reentrenando Random Forest…</p>
+        )}
+        <ProyeccionesML
+          mlData={mlData}
+          loading={mlState.loading}
+          error={mlState.error}
+          anio={anio}
+          terrName={terrName}
+          mlParams={mlParams}
+          setMlParams={setMlParams}
+          onResetParams={() => setMlParams(DEFAULT_ML_PARAMS)}
+        />
+      </div>
+    );
+  }
+
+  if (modo === 'comparativa') {
+    const compLoading = mlState.loading || state.loading;
+    const compError = mlState.error || state.error;
+
+    if ((!mlData || !data) && compLoading) {
+      return (
+        <div className="main" aria-busy="true">
+          {headerCard}
+          <Card className="span2" title="Cargando comparativa">
+            <p className="note">Alineando predicción Random Forest con escenarios epidemiológicos…</p>
+          </Card>
+        </div>
+      );
+    }
+
+    if ((!mlData || !data) && compError) {
+      return (
+        <div className="main">
+          {headerCard}
+          <Card className="span2" title="Comparativa no disponible">
+            <p className="note" role="alert">
+              {compError}
+            </p>
+          </Card>
+        </div>
+      );
+    }
+
+    const base = data.base;
+    const baseDates = base.fechas.slice(-PREVIEW_DAYS);
+    const mlHorizon = mlData.horizonte;
+    const projectionDates = mlData.fechas_prediccion;
+    const historicalAverage = base.promedio_7d.slice(-PREVIEW_DAYS);
+    const lastAverage = historicalAverage[historicalAverage.length - 1] ?? 0;
+    const allDates = [...baseDates, ...projectionDates];
+    const short = allDates.map((value) => dShort(parseDate(value)));
+    const long = allDates.map((value) => dLong(parseDate(value)));
+    const baseLength = baseDates.length;
+    const predLength = projectionDates.length;
+
+    const compSeries = [
+      {
+        name: 'Observado (prom. 7d)',
+        color: 'var(--ink2)',
+        values: [...historicalAverage, ...Array(predLength).fill(null)],
+        width: 2.3,
+        fmt: (v) => fmt(v),
+      },
+      {
+        name: 'Random Forest (ML 7d)',
+        color: 'var(--teal)',
+        values: [
+          ...Array(Math.max(0, baseLength - 1)).fill(null),
+          lastAverage,
+          ...mlData.tendencia_suavizada,
+        ],
+        width: 2.8,
+        end: 'Random Forest',
+        fmt: (v) => fmt(v),
+      },
+      ...data.escenarios.map((scenario) => ({
+        name: scenario.id === 'personalizado' ? 'Tu simulación (SIR)' : `${scenario.nombre} (SIR)`,
+        color: COLORS[scenario.id] ?? 'var(--cat-a)',
+        values: [
+          ...Array(Math.max(0, baseLength - 1)).fill(null),
+          lastAverage,
+          ...scenario.nuevos.slice(0, mlHorizon),
+        ],
+        width: scenario.id === 'moderado' ? 2.2 : 1.7,
+        dash: scenario.id === 'personalizado' ? '6 4' : undefined,
+        fmt: (v) => fmt(v),
+      })),
+    ];
+
+    const mlPeakIdx = mlData.predichos.reduce(
+      (best, val, idx, arr) => (val > arr[best] ? idx : best),
+      0,
+    );
+    const mlPeakVal = Math.round(mlData.predichos[mlPeakIdx] ?? 0);
+    const mlPeakDate = mlData.fechas_prediccion[mlPeakIdx];
+
+    return (
+      <div className="main" aria-busy={compLoading}>
+        {headerCard}
+        <Card
+          className="span2"
+          title="Random Forest (ML) vs Escenarios epidemiológicos (SIR)"
+          sub={`Horizonte comparado: ${mlHorizon} días desde ${dLong(parseDate(data.fecha_corte))}`}
+          right={
+            <div className="horizon">
+              <label className="flabel" htmlFor="comp-horizonte">
+                Horizonte
+              </label>
+              <select
+                id="comp-horizonte"
+                value={mlParams.horizonte}
+                onChange={(e) =>
+                  setMlParams((curr) => ({ ...curr, horizonte: Number(e.target.value) }))
+                }
+              >
+                {[14, ...HORIZONTES].map((h) => (
+                  <option key={h} value={h}>
+                    {h === 365 ? 'Año (365 días)' : `${h} días`}
+                  </option>
+                ))}
+              </select>
+            </div>
+          }
+        >
+          <div className="legend">
+            <span>
+              <i className="sw" style={{ background: 'var(--ink2)' }}></i>Observado
+            </span>
+            <span>
+              <i className="sw" style={{ background: 'var(--teal)' }}></i>Random Forest (ML)
+            </span>
+            {data.escenarios.map((s) => (
+              <span key={s.id}>
+                <i className="sw" style={{ background: COLORS[s.id] }}></i>
+                {s.nombre}
+              </span>
+            ))}
+          </div>
+          <LinesChart
+            short={short}
+            long={long}
+            marker={baseLength - 1}
+            markerLabel="Corte"
+            endLabels={true}
+            height={290}
+            series={compSeries}
+            aria="Comparativa entre Random Forest y escenarios epidemiológicos"
+          />
+        </Card>
+
+        <Card
+          className="span2"
+          title="Resumen cuantitativo: ML vs Escenarios"
+          sub="Totales acumulados, picos diarios y error en backtest posterior (cuando existe)"
+        >
+          <div className="tscroll">
+            <table className="tbl num">
+              <thead>
+                <tr>
+                  <th>Enfoque / Escenario</th>
+                  <th>Total {mlHorizon} d</th>
+                  <th>Promedio diario</th>
+                  <th>Pico diario</th>
+                  <th>Fecha pico</th>
+                  <th>sMAPE backtest</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    <strong>Random Forest (ML)</strong>
+                  </td>
+                  <td>{fmt(mlData.analisis_tendencia.total_acumulado_predicho)}</td>
+                  <td>{dec(mlData.analisis_tendencia.promedio_diario_predicho, 1)}</td>
+                  <td>{fmt(mlPeakVal)}</td>
+                  <td>{mlPeakDate ? dShort(parseDate(mlPeakDate)) : '—'}</td>
+                  <td>
+                    {mlData.backtest_posterior?.smape == null
+                      ? '—'
+                      : pct(mlData.backtest_posterior.smape)}
+                  </td>
+                </tr>
+                {data.escenarios.map((scenario) => {
+                  const sliced = scenario.nuevos.slice(0, mlHorizon);
+                  const total = sumSlice(sliced, mlHorizon);
+                  const avg = sliced.length ? total / sliced.length : 0;
+                  return (
+                    <tr key={scenario.id}>
+                      <td>{scenario.nombre} (SIR)</td>
+                      <td>{fmt(total)}</td>
+                      <td>{dec(avg, 1)}</td>
+                      <td>{fmt(scenario.resumen.pico_nuevos)}</td>
+                      <td>{dShort(parseDate(scenario.resumen.fecha_pico_nuevos))}</td>
+                      <td>
+                        {scenario.id === 'moderado' && data.backtest?.smape != null
+                          ? pct(data.backtest.smape)
+                          : '—'}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      </div>
+    );
+  }
+
   if (!data && state.loading) {
     return (
       <div className="main">
+        {headerCard}
         <Card className="span2" title="Cargando proyecciones">
           <p className="note">Calculando la proyección con la base histórica del período…</p>
         </Card>
@@ -78,6 +384,7 @@ export default function Proyecciones({ token, anio, terr, terrName, sim, setSim 
   if (!data && state.error) {
     return (
       <div className="main">
+        {headerCard}
         <Card className="span2" title="Proyecciones no disponibles">
           <p className="note" role="alert">
             {state.error}
@@ -90,6 +397,7 @@ export default function Proyecciones({ token, anio, terr, terrName, sim, setSim 
   if (!data) {
     return (
       <div className="main">
+        {headerCard}
         <Card className="span2" title="Proyecciones no disponibles">
           <p className="note">No hay datos para construir la proyección.</p>
         </Card>
@@ -248,6 +556,7 @@ export default function Proyecciones({ token, anio, terr, terrName, sim, setSim 
 
   return (
     <div className="main" aria-busy={state.loading}>
+      {headerCard}
       {state.loading && <p className="note span2">Actualizando proyección…</p>}
       <Card
         title="Simulador de escenarios"
